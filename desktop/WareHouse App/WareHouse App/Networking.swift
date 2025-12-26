@@ -119,8 +119,18 @@ final class WarehouseAPI {
             items.append(URLQueryItem(name: "to", value: formatter.string(from: range.upperBound)))
         }
         let endpoint = APIEndpoint(path: "/api/logs", queryItems: items)
-        let response: [String] = try await request(endpoint)
+        let response: [LogEntryResponse] = try await request(endpoint)
         return response.map(parseLogEntry)
+    }
+
+    struct LogEntryResponse: Decodable {
+        let timestamp: Date
+        let message: String
+        let operation: String
+        let sourceWarehouseId: Int?
+        let targetWarehouseId: Int?
+        let productId: Int?
+        let quantityChange: Int?
     }
 
     // MARK: - Private
@@ -229,58 +239,31 @@ final class WarehouseAPI {
                              type: nil)
     }
 
-    private func parseLogEntry(_ raw: String) -> AuditLogEntry {
-        let timestampLength = 19 // "yyyy-MM-dd HH:mm:ss"
-        let separator = raw.range(of: ": ")
-        let timestampPart = separator.map { String(raw[..<$0.lowerBound]) } ?? String(raw.prefix(timestampLength))
-        let startIndex = separator?.upperBound ?? raw.index(raw.startIndex, offsetBy: min(raw.count, timestampLength))
-        let message = raw[startIndex...].trimmingCharacters(in: .whitespaces)
-        let date = logDateFormatter.date(from: timestampPart) ?? Date()
-        let deltas = parseInventoryDelta(from: message)
-        let ids = parseWarehouseIds(from: message)
-        let lowercased = message.lowercased()
-        let operation: String
-        if lowercased.contains("поставка") {
-            operation = "Supply"
-        } else if message.contains("->") {
-            operation = "Transfer"
+    private func parseLogEntry(_ entry: LogEntryResponse) -> AuditLogEntry {
+        let deltas: [InventoryDelta]
+        if let pid = entry.productId, let qty = entry.quantityChange, qty > 0 {
+             // We don't have the product name here easily without parsing the message or enriching the DTO
+             // But the message contains the name usually.
+             // For now, let's try to extract name from message if possible or use generic name.
+             // Actually, the message format is "${product.Name} x${quantity} ..."
+             // So we can extract the name from the message for display.
+             let name = extractName(from: entry.message)
+             deltas = [InventoryDelta(id: UUID(), productId: pid, name: name, quantityChange: qty)]
         } else {
-            operation = "Log"
+             deltas = []
         }
+
         return AuditLogEntry(id: UUID(),
-                             timestamp: date,
-                             message: message,
-                             sourceWarehouseId: ids.0,
-                             targetWarehouseId: ids.1,
-                             operationType: operation,
+                             timestamp: entry.timestamp,
+                             message: entry.message,
+                             sourceWarehouseId: entry.sourceWarehouseId,
+                             targetWarehouseId: entry.targetWarehouseId,
+                             operationType: entry.operation,
                              changedItems: deltas)
     }
 
-    private func parseInventoryDelta(from message: String) -> [InventoryDelta] {
-        guard let segment = message.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: true).first else {
-            return []
-        }
-        let trimmed = segment.trimmingCharacters(in: .whitespaces)
-        guard let range = trimmed.range(of: " x") else { return [] }
-        let name = trimmed[..<range.lowerBound].trimmingCharacters(in: .whitespaces)
-        let quantityText = trimmed[range.upperBound...].trimmingCharacters(in: .whitespaces)
-        guard let quantity = Int(quantityText), !name.isEmpty else {
-            return []
-        }
-        return [InventoryDelta(id: UUID(), productId: 0, name: String(name), quantityChange: quantity)]
-    }
-
-    private func parseWarehouseIds(from message: String) -> (Int?, Int?) {
-        guard let regex = try? NSRegularExpression(pattern: #"Склад (\d+)"#, options: []) else {
-            return (nil, nil)
-        }
-        let range = NSRange(message.startIndex..<message.endIndex, in: message)
-        let matches = regex.matches(in: message, range: range)
-        let ids: [Int] = matches.compactMap { match in
-            guard match.numberOfRanges > 1,
-                  let range = Range(match.range(at: 1), in: message) else { return nil }
-            return Int(message[range])
-        }
-        return (ids.first, ids.count > 1 ? ids[1] : nil)
+    private func extractName(from message: String) -> String {
+         guard let range = message.range(of: " x") else { return "Unknown" }
+         return String(message[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
     }
 }

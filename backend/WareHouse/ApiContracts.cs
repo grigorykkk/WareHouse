@@ -6,17 +6,17 @@ public record WarehouseSummaryDto(
     int Id,
     string Type,
     string Address,
-    double Capacity,
-    double FreeVolume,
-    double UsedVolume,
+    decimal Capacity,
+    decimal FreeVolume,
+    decimal UsedVolume,
     int ProductKindsCount);
 
 public record InventoryItemDto(
     int ProductId,
     string Name,
     int Quantity,
-    double UnitVolume,
-    double TotalVolume,
+    decimal UnitVolume,
+    decimal TotalVolume,
     decimal UnitPrice,
     decimal TotalCost,
     int ShelfLifeDays,
@@ -32,7 +32,7 @@ public class SupplyItemDto
 
     public string Name { get; set; } = string.Empty;
 
-    public double UnitVolume { get; set; }
+    public decimal UnitVolume { get; set; }
 
     public decimal UnitPrice { get; set; }
 
@@ -73,6 +73,6 @@ public record AnalysisDto(
     bool NeedsSortingOptimization,
     bool NeedsExpiredRemoval,
     bool NeedsTypeCorrection,
-    double UsedVolume,
-    double FreeVolume,
+    decimal UsedVolume,
+    decimal FreeVolume,
     string? Comment);

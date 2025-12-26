@@ -7,12 +7,12 @@ public class Product
     private int _id;
     private int _supplierId;
     private string _name = string.Empty;
-    private double _unitVolume;
+    private decimal _unitVolume;
     private decimal _unitPrice;
     private int _shelfLifeDays;
     private bool _isDeleted;
 
-    public Product(int id, int supplierId, string name, double unitVolume, decimal unitPrice, int shelfLifeDays)
+    public Product(int id, int supplierId, string name, decimal unitVolume, decimal unitPrice, int shelfLifeDays)
     {
         Id = id;
         SupplierId = supplierId;
@@ -64,7 +64,7 @@ public class Product
         }
     }
 
-    public double UnitVolume
+    public decimal UnitVolume
     {
         get => _unitVolume;
         set
@@ -108,7 +108,7 @@ public class Product
 
     public bool IsDeleted => _isDeleted;
 
-    public void UpdateData(int supplierId, string name, double unitVolume, decimal unitPrice, int shelfLifeDays)
+    public void UpdateData(int supplierId, string name, decimal unitVolume, decimal unitPrice, int shelfLifeDays)
     {
         SupplierId = supplierId;
         Name = name;

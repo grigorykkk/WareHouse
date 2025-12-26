@@ -11,10 +11,10 @@ public class Warehouse
 
     private int _id;
     private WarehouseType _type;
-    private double _capacity;
+    private decimal _capacity;
     private string _address = string.Empty;
 
-    public Warehouse(int id, WarehouseType type, double capacity, string address)
+    public Warehouse(int id, WarehouseType type, decimal capacity, string address)
     {
         Id = id;
         UpdateDetails(type, capacity, address);
@@ -40,7 +40,7 @@ public class Warehouse
         private set => _type = value;
     }
 
-    public double Capacity
+    public decimal Capacity
     {
         get => _capacity;
         private set
@@ -68,7 +68,7 @@ public class Warehouse
         }
     }
 
-    public double FreeVolume
+    public decimal FreeVolume
     {
         get
         {
@@ -90,7 +90,7 @@ public class Warehouse
         }
     }
 
-    public void UpdateDetails(WarehouseType type, double capacity, string address)
+    public void UpdateDetails(WarehouseType type, decimal capacity, string address)
     {
         if (capacity <= 0)
         {
@@ -223,12 +223,12 @@ public class Warehouse
         }
     }
 
-    private double GetFreeVolumeInternal()
+    private decimal GetFreeVolumeInternal()
     {
         return Capacity - GetUsedVolumeInternal();
     }
 
-    private double GetUsedVolumeInternal()
+    private decimal GetUsedVolumeInternal()
     {
         return _inventory.Sum(item => item.TotalVolume);
     }
@@ -336,100 +336,78 @@ public class Warehouse
 
     public static bool TransferProducts(Warehouse source, Warehouse destination, IList<int> productIds, IList<int> quantities, Logger logger)
     {
-        if (source == null)
-        {
-            throw new ArgumentNullException(nameof(source));
-        }
-
-        if (destination == null)
-        {
-            throw new ArgumentNullException(nameof(destination));
-        }
-
-        if (productIds == null)
-        {
-            throw new ArgumentNullException(nameof(productIds));
-        }
-
-        if (quantities == null)
-        {
-            throw new ArgumentNullException(nameof(quantities));
-        }
-
-        if (logger == null)
-        {
-            throw new ArgumentNullException(nameof(logger));
-        }
+        if (source == null) throw new ArgumentNullException(nameof(source));
+        if (destination == null) throw new ArgumentNullException(nameof(destination));
+        if (productIds == null) throw new ArgumentNullException(nameof(productIds));
+        if (quantities == null) throw new ArgumentNullException(nameof(quantities));
+        if (logger == null) throw new ArgumentNullException(nameof(logger));
 
         if (productIds.Count == 0 || productIds.Count != quantities.Count)
         {
             throw new ArgumentException("Product ids and quantities must be non-empty and have the same length.");
         }
 
-        var items = new List<(Product product, int quantity)>();
-        for (var i = 0; i < productIds.Count; i++)
+        // Lock ordering to prevent deadlocks
+        var first = source.Id < destination.Id ? source : destination;
+        var second = source.Id < destination.Id ? destination : source;
+
+        lock (first._syncRoot)
         {
-            var quantity = quantities[i];
-            if (quantity <= 0)
+            lock (second._syncRoot)
             {
-                throw new ArgumentOutOfRangeException(nameof(quantities), "Quantities must be positive.");
+                // Validation Phase (Critical Section)
+                var itemsToMove = new List<(Product product, int quantity)>();
+
+                // 1. Check Source Availability
+                for (var i = 0; i < productIds.Count; i++)
+                {
+                    var quantity = quantities[i];
+                    if (quantity <= 0) throw new ArgumentOutOfRangeException(nameof(quantities), "Quantities must be positive.");
+
+                    var product = source.GetProductById(productIds[i]);
+                    if (product == null) return false;
+
+                    var available = source.GetQuantity(product.Id);
+                    if (available < quantity) return false;
+
+                    itemsToMove.Add((product, quantity));
+                }
+
+                // 2. Check Destination Capacity
+                var totalVolume = itemsToMove.Sum(x => x.product.UnitVolume * x.quantity);
+                if (destination.GetFreeVolumeInternal() < totalVolume)
+                {
+                    return false;
+                }
+
+                // Execution Phase (Guaranteed to succeed due to locks)
+                foreach (var (product, quantity) in itemsToMove)
+                {
+                    // Directly modify inventory since we hold the locks
+                    // Note: accessing private methods/fields is possible within the class static method.
+                    // But we used public methods which take locks.
+                    // Recursive locks are allowed in C# (Monitor is reentrant).
+                    // So calling source.RemoveProduct is safe even if we hold source._syncRoot.
+
+                    var removed = source.RemoveProduct(product.Id, quantity);
+                    if (!removed)
+                    {
+                        // Should never happen if logic is correct
+                        throw new InvalidOperationException("Critical error: Failed to remove product despite pre-check.");
+                    }
+
+                    var added = destination.AddProduct(product, quantity);
+                    if (!added)
+                    {
+                        // Should never happen if capacity check was correct
+                         throw new InvalidOperationException("Critical error: Failed to add product despite capacity check.");
+                    }
+
+                    logger.LogMovement(product, quantity, source, destination);
+                }
+
+                return true;
             }
-
-            var product = source.GetProductById(productIds[i]);
-            if (product == null)
-            {
-                return false;
-            }
-
-            var available = source.GetQuantity(product.Id);
-            if (available < quantity)
-            {
-                return false;
-            }
-
-            items.Add((product, quantity));
-        }
-
-        var totalVolume = items.Sum(x => x.product.UnitVolume * x.quantity);
-        if (destination.FreeVolume < totalVolume)
-        {
-            return false;
-        }
-
-        var movedItems = new List<(Product product, int quantity)>();
-        foreach (var (product, quantity) in items)
-        {
-            if (!source.RemoveProduct(product.Id, quantity))
-            {
-                Rollback(source, destination, movedItems);
-                return false;
-            }
-
-            var added = destination.AddProduct(product, quantity);
-            if (!added)
-            {
-                source.AddProduct(product, quantity);
-                Rollback(source, destination, movedItems);
-                return false;
-            }
-
-            movedItems.Add((product, quantity));
-        }
-
-        foreach (var (product, quantity) in movedItems)
-        {
-            logger.LogMovement(product, quantity, source, destination);
-        }
-
-        return true;
-    }
-
-    private static void Rollback(Warehouse source, Warehouse destination, IEnumerable<(Product product, int quantity)> movedItems)
-    {
-        foreach (var (product, quantity) in movedItems.Reverse())
-        {
-            destination.RemoveProduct(product.Id, quantity);
-            source.AddProduct(product, quantity);
         }
     }
 

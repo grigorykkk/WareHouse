@@ -75,6 +75,7 @@ app.MapPost("/api/supplies", (SupplyRequest request, WarehouseState state) =>
 
     var supply = new Supply(items);
     var fullyPlaced = supply.Process(state.Warehouses, state.Logger);
+    state.Save();
     return Results.Ok(new SupplyResponse(fullyPlaced));
 });
 
@@ -126,6 +127,7 @@ app.MapPost("/api/transfers", (TransferRequest request, WarehouseState state) =>
         return Results.BadRequest("Transfer failed. Check product availability and destination capacity.");
     }
 
+    state.Save();
     return Results.Ok(new TransferResponse(true));
 });
 
@@ -140,6 +142,16 @@ app.MapGet("/api/analysis", (WarehouseState state) =>
     var analysis = Warehouse.AnalyzeNetwork(state.Warehouses, disposal)
         .Select(MapAnalysis)
         .ToList();
+
+    // Optimization/Removal might change state in AnalyzeNetwork?
+    // No, AnalyzeNetwork is read-only.
+    // However, OptimizeSortingWarehouses and MoveExpiredProducts do modify state.
+    // But this endpoint just returns analysis.
+    // Wait, are there endpoints for actions?
+    // The code showed `Warehouse.OptimizeSortingWarehouses` exists but isn't called in the API?
+    // Ah, `AnalyzeNetwork` is read-only.
+    // There are no endpoints to trigger optimization in the provided Program.cs.
+    // If there were, they should call Save().
 
     return Results.Ok(analysis);
 });

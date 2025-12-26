@@ -33,7 +33,7 @@ public class ProductQuantity
         }
     }
 
-    public double TotalVolume => Product.UnitVolume * Quantity;
+    public decimal TotalVolume => Product.UnitVolume * Quantity;
 
     public decimal TotalCost => Product.UnitPrice * Quantity;
 

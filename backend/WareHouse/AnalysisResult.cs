@@ -14,9 +14,9 @@ public class AnalysisResult
 
     public bool NeedsTypeCorrection { get; set; }
 
-    public double UsedVolume { get; set; }
+    public decimal UsedVolume { get; set; }
 
-    public double FreeVolume { get; set; }
+    public decimal FreeVolume { get; set; }
 
     public string? Comment { get; set; }
 }
