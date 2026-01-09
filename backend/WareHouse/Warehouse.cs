@@ -346,6 +346,11 @@ public class Warehouse
             throw new ArgumentNullException(nameof(destination));
         }
 
+        if (source.Id == destination.Id)
+        {
+            throw new ArgumentException("Source and destination warehouses must be different.");
+        }
+
         if (productIds == null)
         {
             throw new ArgumentNullException(nameof(productIds));

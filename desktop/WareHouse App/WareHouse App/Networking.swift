@@ -134,12 +134,22 @@ final class WarehouseAPI {
     }
 
     private func makeURL(for endpoint: APIEndpoint) -> URL? {
-        var components = URLComponents(url: configuration.baseURL, resolvingAgainstBaseURL: true)
-        components?.path = endpoint.path
-        if !endpoint.queryItems.isEmpty {
-            components?.queryItems = endpoint.queryItems
+        guard var components = URLComponents(url: configuration.baseURL, resolvingAgainstBaseURL: true) else {
+            return nil
         }
-        return components?.url
+        let basePath = components.path
+        let endpointPath = endpoint.path
+        let trimmedBase = basePath.hasSuffix("/") ? String(basePath.dropLast()) : basePath
+        let trimmedEndpoint = endpointPath.hasPrefix("/") ? String(endpointPath.dropFirst()) : endpointPath
+        if trimmedBase.isEmpty {
+            components.path = "/" + trimmedEndpoint
+        } else if trimmedEndpoint.isEmpty {
+            components.path = trimmedBase
+        } else {
+            components.path = trimmedBase + "/" + trimmedEndpoint
+        }
+        components.queryItems = endpoint.queryItems.isEmpty ? nil : endpoint.queryItems
+        return components.url
     }
 
     private func request<T: Decodable>(_ endpoint: APIEndpoint) async throws -> T {

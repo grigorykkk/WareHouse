@@ -85,6 +85,11 @@ app.MapPost("/api/transfers", (TransferRequest request, WarehouseState state) =>
         return Results.BadRequest("No transfer items supplied.");
     }
 
+    if (request.SourceWarehouseId == request.DestinationWarehouseId)
+    {
+        return Results.BadRequest("Source and destination warehouses must be different.");
+    }
+
     var source = state.FindWarehouse(request.SourceWarehouseId);
     if (source == null)
     {
@@ -102,6 +107,11 @@ app.MapPost("/api/transfers", (TransferRequest request, WarehouseState state) =>
 
     foreach (var item in request.Items)
     {
+        if (item.ProductId <= 0)
+        {
+            return Results.BadRequest("Product ids must be positive.");
+        }
+
         if (item.Quantity <= 0)
         {
             return Results.BadRequest("Quantities must be positive.");

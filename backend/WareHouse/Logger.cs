@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 
 namespace WarehouseSystem;
 
@@ -52,7 +53,7 @@ public class Logger
     {
         lock (_syncRoot)
         {
-            return _entries.AsReadOnly();
+            return _entries.ToArray();
         }
     }
 }

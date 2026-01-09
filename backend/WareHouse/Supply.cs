@@ -22,6 +22,16 @@ public class Supply
 
     public void AddItem(Product product, int quantity)
     {
+        if (product == null)
+        {
+            throw new ArgumentNullException(nameof(product));
+        }
+
+        if (quantity <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(quantity), "Quantity must be positive.");
+        }
+
         _items.Add(new ProductQuantity(product, quantity));
     }
 
